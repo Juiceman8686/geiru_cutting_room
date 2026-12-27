@@ -1319,19 +1319,12 @@ try:
     routes.post(ROUTE + "/clips_saved")(_json(lambda b: {"ok": True, "exists": os.path.isdir(clips_folder(b.get("split_name") or "clips")),
                                                         "folder": clips_folder(b.get("split_name") or "clips")}))
 
-    def _open(b):
-        d = clips_folder(b.get("split_name") or "clips") if not b.get("exports") else os.path.join(folder_paths.get_output_directory(), EXPORT_DIR)
+    def _path(b):
+        d = os.path.realpath(clips_folder(b.get("split_name") or "clips"))
         if not os.path.isdir(d):
             return {"ok": False, "error": "That folder doesn't exist yet."}
-        import subprocess, sys
-        if sys.platform.startswith("win"):
-            os.startfile(d)
-        elif sys.platform == "darwin":
-            subprocess.Popen(["open", d])
-        else:
-            subprocess.Popen(["xdg-open", d])
-        return {"ok": True, "folder": d}
-    routes.post(ROUTE + "/open_clips")(_json(_open))
+        return {"ok": True, "path": d}
+    routes.post(ROUTE + "/clips_path")(_json(_path))
     routes.get(ROUTE + "/sessions")(_json(lambda b: {"ok": True, "sessions": session_list()}))
     routes.post(ROUTE + "/session_save")(_json(lambda b: session_save(b.get("name"), b.get("data"), bool(b.get("overwrite")))))
     routes.post(ROUTE + "/session_load")(_json(lambda b: session_load(b.get("name"))))

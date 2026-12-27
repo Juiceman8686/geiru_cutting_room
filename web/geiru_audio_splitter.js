@@ -7,6 +7,7 @@
 // The voice changer calls TTS Audio Suite's ChatterBox Engine and Unified Voice Changer nodes, by diodiogod (MIT).
 import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
+import { copyText } from "./geiru_copy.mjs?v=g1";
 import { keeps, keptHeight, followHeight } from "./geiru_panel_height.mjs?v=g1";
 import { signal, onSignal, watch } from "./geiru_signals.mjs?v=g1";
 
@@ -719,7 +720,7 @@ function build(node) {
   const bSessLoad = btn("Load edit", "Bring back an edit you saved earlier: the audio file, every cut, track, clip, fade, volume, unlocked stretch, the voice changer settings and the clip length. You don't need to load audio first.");
   const bSessSave = btn("Save edit", "Save the edit as it is now, under a name, so you can come back to it later (Load edit). Saved in input/geiru_audio/sessions/.");
   const bAuto = btn("Restore last edit of this file", "This file was edited before. Bring that edit back.", "pk"); bAuto.style.display = "none";
-  const bOpen = btn("Open clips folder", "Open the folder Split and save wrote this split's clips to (output/geiru_clips/<split name>/). Greyed out until the clips have been split and saved. It opens on the computer ComfyUI runs on.");
+  const bOpen = btn("Copy folder path", "Copy the path of the folder Split and save wrote this split's clips to (output/geiru_clips/<split name>/). Paste it in your file manager's address bar. Greyed out until the clips have been split and saved.");
   bOpen.disabled = true;
   const sessRow = el("div", "gas-row"); sessRow.append(bSessLoad, bSessSave, bOpen, bAuto);
   g.checkClips = async () => {                       // is there a saved clips folder for this split name?
@@ -728,8 +729,8 @@ function build(node) {
       if (settings(node).split_name === nm) bOpen.disabled = !(r.ok && r.exists); } catch { bOpen.disabled = true; }
   };
   bOpen.onclick = async () => {
-    try { const r = await (await api.fetchApi(ROUTE + "/open_clips", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ split_name: settings(node).split_name }) })).json();
-      say(r.ok ? `Opened ${r.folder}` : r.error); if (!r.ok) g.checkClips(); } catch (e) { say("Couldn't open the folder: " + e.message); }
+    try { const r = await (await api.fetchApi(ROUTE + "/clips_path", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ split_name: settings(node).split_name }) })).json();
+      say(!r.ok ? r.error : (await copyText(r.path)) ? `Copied: ${r.path}` : r.path); if (!r.ok) g.checkClips(); } catch (e) { say("Couldn't get the folder path: " + e.message); }
   };
   const sess = el("div", "gas-sess"); sess.style.display = "none";
   const mainBtns = el("div", "gas-row"); mainBtns.append(bLoad, bRec, bEdit, bTr, bSplit, bExport, bClear);

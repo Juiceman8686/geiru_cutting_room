@@ -4,6 +4,7 @@
 // Fantastic H3 Prompt Builder media loader, MIT).
 import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
+import { copyText } from "./geiru_copy.mjs?v=g1";
 import { keeps, keptHeight, followHeight } from "./geiru_panel_height.mjs?v=g1";
 import { signal, onSignal, watch } from "./geiru_signals.mjs?v=g1";
 import { openVideoEditor, viewURL, maskOverlay, savedExtras, savedStrength, savedFit, savedCore } from "./geiru_video_edit.mjs";
@@ -496,7 +497,7 @@ function build(node) {
   const bExport = btn("Export base video", "Save the whole kept video as ONE clean file (no mask), not split, trimmed, cropped and sized as it is now. Goes to output/geiru_video_exports/.");
   const bSessLoad = btn("Load edit", "Bring back an edit you saved earlier: the video, its trim, crop and size, the mask and its layers, and the clip settings.");
   const bSessSave = btn("Save edit", "Save the edit as it is now, under a name, so you can come back to it later (Load edit). Saved in input/geiru_video/sessions/.");
-  const bOpen = btn("Open clips folder", "Open the folder Split and save wrote this split's clips to. Greyed out until the clips have been split and saved."); bOpen.disabled = true;
+  const bOpen = btn("Copy folder path", "Copy the path of the folder Split and save wrote this split's clips to. Paste it in your file manager's address bar. Greyed out until the clips have been split and saved."); bOpen.disabled = true;
   const bClear = btn("Clear cache", "Delete the small preview copies this node made of your videos (input/geiru_video/previews/). The video loaded now keeps its copy. Your videos, masks, saved edits and clips aren't touched, and a copy is made again when you next load that video.");
   const mainBtns = el("div", "gvs-row"); mainBtns.append(bLoad, bEdit, bMask, bSplit, bOpen);
   const sessRow = el("div", "gvs-row"); sessRow.append(bSessLoad, bSessSave, bExport, bClear);
@@ -733,7 +734,7 @@ function build(node) {
     } catch (e) { say("Couldn't clear the cache: " + e.message); }
     bClear.disabled = false;
   };
-  bOpen.onclick = async () => { try { const r = await post("/open_clips", { split_name: settings(node).split_name }); say(r.ok ? `Opened ${r.folder}` : r.error); } catch (e) { say("Couldn't open the folder: " + e.message); } };
+  bOpen.onclick = async () => { try { const r = await post("/clips_path", { split_name: settings(node).split_name }); say(!r.ok ? r.error : (await copyText(r.path)) ? `Copied: ${r.path}` : r.path); } catch (e) { say("Couldn't get the folder path: " + e.message); } };
 
   // --- saved edits
   const closeSess = () => { sess.style.display = "none"; sess.replaceChildren(); fit(node); };

@@ -156,7 +156,7 @@ It's my Clown Creator: the audio side of how I make Geiru.
 
 **Split and save** writes every clip to `output/geiru_clips/<split name>/` as FLAC files. Audio is always made stereo, since H3 is stereo.
 
-**Open clips folder** opens that folder once the clips have been saved.
+**Copy folder path** copies the path of that folder once the clips have been saved, so you can paste it in your file manager.
 
 **Export** saves the whole edited track as one file, not split, to `output/geiru_audio_exports/`.
 
@@ -247,7 +247,7 @@ The trim, crop and mask editor is from **[Adudeguyman](https://github.com/Adudeg
 3. Press **✂ Edit** to trim, crop, rotate or mirror, and **◐ Mask** to mark what MiniMax should re-make. While you drag either end of the kept part, the picture shows its first and last frame side by side.
 4. Wire `av_latent` into Geiru Reference To Video's `video splitter` input and press **Run**. The node finds the shot number from the **Geiru Shot Counter**, or you can wire a number into `shot_number`.
 
-**Split and save** writes every clip to `output/prepped_video/<split name>/`, and **Open clips folder** opens that folder. **Export base video** saves the whole kept video as one clean file. **Save edit** and **Load edit** keep an edit under a name.
+**Split and save** writes every clip to `output/prepped_video/<split name>/`, and **Copy folder path** copies the path of that folder. **Export base video** saves the whole kept video as one clean file. **Save edit** and **Load edit** keep an edit under a name.
 
 **Small previews:** the node plays a small copy of your video, which keeps the browser light. ComfyUI makes it the first time you load a video, and the node plays the full video until it's ready. **✂ Edit** and **◐ Mask** always open the full video, and your clips are always made from the full video. The copies are kept in `input/geiru_video/previews/`. **Clear cache** deletes them, except for the videos loaded now. It doesn't touch your videos, masks, saved edits or clips.
 

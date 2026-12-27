@@ -371,22 +371,13 @@ def clips_saved(split_name):
     return {"ok": True, "exists": n > 0, "count": n, "folder": f"output/{CLIPS_DIR}/{safe_name(split_name or 'clips')}/"}
 
 
-def open_clips_folder(split_name):
-    """Open the saved clips folder in the file manager of the computer ComfyUI runs on.
-    Only ever that one folder: the path is built here from the split name, never taken from the request."""
-    import subprocess
-    import sys
+def clips_path(split_name):
+    """The full path of the saved clips folder, for the Copy folder path button."""
     d = os.path.realpath(clips_folder(split_name))
     root = os.path.realpath(os.path.join(folder_paths.get_output_directory(), CLIPS_DIR))
     if os.path.dirname(d) != root or not os.path.isdir(d):
         return {"ok": False, "error": "There's no saved clips folder yet. Press Split and save first."}
-    if sys.platform.startswith("win"):
-        os.startfile(d)                                      # noqa: S606 (a folder we built ourselves, no shell)
-    elif sys.platform == "darwin":
-        subprocess.Popen(["open", d])
-    else:
-        subprocess.Popen(["xdg-open", d])
-    return {"ok": True, "folder": f"output/{CLIPS_DIR}/{os.path.basename(d)}/"}
+    return {"ok": True, "path": d}
 
 
 def export_track(b):
@@ -1188,11 +1179,11 @@ try:
         except Exception as e:
             return web.json_response({"ok": False, "error": str(e)})
 
-    @routes.post(ROUTE + "/open_clips")
-    async def _open_clips(request):
+    @routes.post(ROUTE + "/clips_path")
+    async def _clips_path(request):
         b = await _body(request)
         try:
-            return web.json_response(open_clips_folder(b.get("split_name")))
+            return web.json_response(clips_path(b.get("split_name")))
         except Exception as e:
             return web.json_response({"ok": False, "error": str(e)})
 
