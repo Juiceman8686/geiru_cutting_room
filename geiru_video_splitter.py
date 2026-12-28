@@ -264,6 +264,24 @@ def fit_length(x, L):
     return torch.cat([x, x[-1:].expand(L - n, *x.shape[1:])], dim=0)
 
 
+# how loud each speaker goes into (left, right), in the order ffmpeg gives them. The bass channel (LFE) is left out.
+_S = 0.7071
+_SPEAKERS = {"FL": (1, 0), "FR": (0, 1), "FC": (_S, _S), "LFE": (0, 0), "BC": (0.5, 0.5), "BL": (_S, 0), "BR": (0, _S),
+             "SL": (_S, 0), "SR": (0, _S)}
+_LAYOUTS = {3: "FL FR FC", 4: "FL FR FC BC", 5: "FL FR FC BL BR", 6: "FL FR FC LFE BL BR",
+            7: "FL FR FC LFE BC SL SR", 8: "FL FR FC LFE BL BR SL SR"}
+
+
+def to_stereo(wave):
+    """[..., C, N] surround sound mixed down to 2 channels, so the center speaker (the voices) isn't lost. Mono and
+    stereo come back untouched."""
+    c = wave.shape[-2]
+    if c not in _LAYOUTS:
+        return wave if c <= 2 else wave[..., :2, :]
+    mix = torch.tensor([_SPEAKERS[x] for x in _LAYOUTS[c].split()], dtype=wave.dtype, device=wave.device).T
+    return (mix @ wave).clamp(-1.0, 1.0)
+
+
 def load_sound(state, a, b, L):
     """The clip's sound as {"waveform": [1, C, N], "sample_rate"}, padded with silence to L frames. Silence when
     the video has none."""
@@ -281,6 +299,7 @@ def load_sound(state, a, b, L):
     wave = wave.float()
     if wave.dim() == 2:
         wave = wave[None]
+    wave = to_stereo(wave)
     if wave.shape[-1] < n:
         wave = F.pad(wave, (0, n - wave.shape[-1]))
     return {"waveform": wave[..., :n].contiguous(), "sample_rate": sr}, True
@@ -1013,6 +1032,7 @@ def export_video(b, progress):
     if state.get("has_audio"):
         try:
             audio = media_io.extract_audio(state["file"], start=t0, end=t1)
+            audio = {**audio, "waveform": to_stereo(audio["waveform"].float())}
         except Exception as e:
             print(f"[{WHO}] export: couldn't read the sound ({e}); the file is silent.")
     write_video(path, _whole(state, limit, progress, paint), size, audio)
