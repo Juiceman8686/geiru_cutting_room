@@ -43,7 +43,7 @@ const CSS = `
 .gml-slot.on{border:1px solid #d4537e;cursor:default}
 .gml-slot.missing,.gml-wide.missing{border:1px solid #e24b4a;color:#f09595}
 .gml-tag{position:absolute;left:0;right:0;bottom:0;background:#000c;font-size:10px;padding:2px 4px;color:#f4c0d1;display:flex;justify-content:space-between;gap:4px}
-.gml-x{cursor:pointer;color:#ddd;padding:0 3px}
+.gml-x{cursor:pointer;color:#ddd;padding:0 3px;flex:0 0 auto}
 .gml-x:hover{color:#fff}
 .gml-order{display:flex;align-items:center;gap:10px}
 .gml-order>:first-child{flex:1;min-width:0}
@@ -88,6 +88,15 @@ const CSS = `
 .gml-snd svg{position:relative;width:44px;height:22px}
 .gml-snd.vid{background:#000;color:#fff}
 .geiru-light .gml-snd:not(.vid){background:#f3e0e8;color:#b0346b}
+.gml-rows{container-type:inline-size}
+/* on a narrow node the X, trim and mute buttons stay: the trim label turns into a pink trim button, the
+   "new in" badge goes, and then the thumbnail gets smaller */
+.gml-wide .gml-src,.gml-wide .gml-cut{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+@container (max-width:300px){.gml-wide:has(.gml-cut) .gml-src:not(.bad),.gml-wide .gml-cut{display:none}
+  .gml-wide:has(.gml-cut) .gml-trim.cutter{background:#c2407a;color:#fff;border-radius:6px}}
+@container (max-width:225px){.gml-wide:has(.gml-trim) .gml-src:not(.bad){display:none}}
+@container (max-width:235px){.gml-wide.on{gap:5px;padding:4px 6px}.gml-wide video,.gml-wide>img,.gml-snd{width:32px}.gml-snd svg{width:28px}}
+.gml-wide .nm{min-width:46px}
 .gml-wide audio{height:24px;max-width:120px;flex:0 1 auto}
 .gml-box{border:1px solid #5a2a3c;border-radius:6px;background:#1a1216;padding:6px 9px;font-size:11px}
 .gml-box .t{font-size:9px;letter-spacing:.06em;color:#ed93b1;margin-bottom:3px}
@@ -753,7 +762,7 @@ function mount(node) {
     }
     left.append(lab, grid);
 
-    const right = el("div", "gml-col");
+    const right = el("div", "gml-col gml-rows");
     const wide = (kind, it, index, extra) => {
       const w = el("div", "gml-wide");
       if (!it && !extra) {
@@ -784,13 +793,13 @@ function mount(node) {
       const label = kind === "video"
         ? `Video ${t?.ordinal ?? index}${it.has_audio ? (it.muted ? " · muted" : " + its sound") : ""} · ${it.name}`
         : `Audio ${t?.ordinal ?? index} · ${it.name}${isVideoFile(it) ? " · sound only" : ""}`;
-      const nm = el("span", "nm", label); nm.title = it.name;
+      const cutOf = trimLabel(it);
+      const nm = el("span", "nm", label); nm.title = `${it.name}${cutOf ? ` · trimmed: ${cutOf}` : ""} · ${badge(it, f).textContent}`;
       w.append(nm);
-      const cut = trimLabel(it);
-      if (cut) { const c = el("span", "gml-cut", `✂ ${cut}`); c.title = "Only this part of the file is sent"; w.append(c); }
+      if (cutOf) { const c = el("span", "gml-cut", `✂ ${cutOf}`); c.title = "Only this part of the file is sent"; w.append(c); }
       w.append(badge(it, f));
       if (!missing) {
-        const tr = el("span", "gml-trim", "✂"); tr.title = `Trim this ${kind} for ${word(f.mode)} ${f.view}`;
+        const tr = el("span", "gml-trim cutter", "✂"); tr.title = `Trim this ${kind} for ${word(f.mode)} ${f.view}${cutOf ? ` · now: ${cutOf}` : ""}`;
         tr.addEventListener("click", () => trimItem(it));
         w.append(tr);
         if (kind === "video" && it.has_audio) {
