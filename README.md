@@ -93,9 +93,11 @@ Holds the reference files for each clip or window: up to 9 pictures, 3 videos an
 | Drag from the media list onto a slot | Replaces the file in this clip |
 | Shift + drag from the media list onto a slot | Replaces the file in every clip that uses it |
 | Drag from the media list onto an empty slot | Adds it to this clip |
+| Drag a video onto an audio slot | Uses only its sound |
 | ✕ | Removes the file from this clip |
 | Shift + ✕ | Removes the file from every clip |
 
+- **A video as an audio reference:** drop a video in the audio section and only its sound is used, with an Audio tag and no Video tag. Its thumbnail there is darkened with a waveform on top. A video with no sound can't go there.
 - A file that was moved or deleted is marked "file missing".
 - `audio splitter` (optional): this clip's audio from Geiru Audio Splitter. It becomes the first audio reference. When the Audio Splitter is bypassed (its bypass switch, or the node itself), its audio is left out.
 - `video splitter` (optional): this shot's clip from Geiru Video Splitter (its `base_video` or `masked_video` output). It becomes Video 1. When the Video Splitter is bypassed it is left out.

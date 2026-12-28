@@ -83,6 +83,11 @@ const CSS = `
 .gml-wide.on{border:1px solid #d4537e;color:#ddd;cursor:default}
 .gml-wide .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .gml-wide video,.gml-wide>img{width:54px;height:30px;object-fit:cover;border-radius:3px;flex:0 0 auto}
+.gml-snd{position:relative;width:54px;height:30px;border-radius:3px;overflow:hidden;flex:0 0 auto;background:#2a121c;color:#ed93b1;display:flex;align-items:center;justify-content:center}
+.gml-snd img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.35}
+.gml-snd svg{position:relative;width:44px;height:22px}
+.gml-snd.vid{background:#000;color:#fff}
+.geiru-light .gml-snd:not(.vid){background:#f3e0e8;color:#b0346b}
 .gml-wide audio{height:24px;max-width:120px;flex:0 1 auto}
 .gml-box{border:1px solid #5a2a3c;border-radius:6px;background:#1a1216;padding:6px 9px;font-size:11px}
 .gml-box .t{font-size:9px;letter-spacing:.06em;color:#ed93b1;margin-bottom:3px}
@@ -168,6 +173,18 @@ function thumbImg(file, grey) {
   img.src = thumbUrl(file, grey); img.loading = "lazy"; img.decoding = "async"; img.draggable = false;
   return img;
 }
+// what a file in the audio section shows: a waveform, over the darkened first frame when the sound comes from a video
+const WAVE = [4, 9, 14, 7, 18, 11, 5, 13, 20, 10, 6, 15, 8, 4];
+function soundThumb(videoFile) {
+  const box = el("div", `gml-snd${videoFile ? " vid" : ""}`);
+  box.innerHTML = `<svg viewBox="0 0 56 24" stroke="currentColor" stroke-width="2" stroke-linecap="round">${WAVE.map((h, i) => `<path d="M${2 + i * 4} ${12 - h / 2}v${h}"/>`).join("")}</svg>`;
+  if (videoFile) {
+    const pic = thumbImg(videoFile);
+    pic.onerror = () => { pic.remove(); box.classList.remove("vid"); };
+    box.prepend(pic);
+  }
+  return box;
+}
 function swallow(root) {
   for (const t of ["pointerdown", "pointerup", "mousedown", "mouseup", "click", "dblclick", "contextmenu", "wheel", "keydown", "keyup"]) {
     root.addEventListener(t, (e) => e.stopPropagation());
@@ -217,21 +234,32 @@ function mount(node) {
   }
   // ---- every file used so far, for the list at the bottom. It keeps files that no clip uses any more. ----
   const idOf = (it) => `${it.kind}|${it.file}`;
+  // the list holds each file once. A video file with sound can go in either section: as a video, or as audio, where
+  // only its sound is used.
+  const isVideoFile = (it) => kindOf(it.file) === "video";
+  const hasSound = (it) => !!(info[it.file]?.has_audio ?? it.has_audio);
+  const kindsOf = (it) => (isVideoFile(it) && (it.kind === "audio" || hasSound(it)) ? ["video", "audio"] : [it.kind]);
+  function asKind(it, kind) {
+    if (it.kind === kind) return it;
+    const out = { ...it, kind, has_audio: true };
+    delete out.muted;
+    return out;
+  }
   function syncLib() {
-    const lib = (M.lib ??= []), have = new Set(lib.map(idOf));
+    const lib = (M.lib ??= []), have = new Set(lib.map((x) => x.file));
     for (const mode of ["motion", "windows"]) {
       for (const k of Object.keys(M[mode].sets).map(Number).filter((n) => n > 0).sort((a, b) => a - b)) {
-        for (const it of M[mode].sets[String(k)]) if (!have.has(idOf(it))) { have.add(idOf(it)); lib.push({ ...it }); }
+        for (const it of M[mode].sets[String(k)]) if (!have.has(it.file)) { have.add(it.file); lib.push({ ...it }); }
       }
     }
   }
   // the list hands a file out as it was last set up (its trim and mute)
   function remember(item) {
-    const i = M.lib.findIndex((x) => idOf(x) === idOf(item));
+    const i = M.lib.findIndex((x) => x.file === item.file);
     if (i >= 0) M.lib[i] = { ...item };
   }
   function usedAnywhere(item) {
-    return ["motion", "windows"].some((mode) => Object.values(M[mode].sets).some((set) => set.some((x) => idOf(x) === idOf(item))));
+    return ["motion", "windows"].some((mode) => Object.values(M[mode].sets).some((set) => set.some((x) => x.file === item.file)));
   }
   function writeState() {
     syncLib();
@@ -380,11 +408,13 @@ function mount(node) {
     const f = follow();
     return { mode: f.mode, index: f.view };
   }
-  async function addFiles(fileList, onlyKind = null) {
+  async function addFiles(fileList, onlyKind = null, asAudio = onlyKind === "audio") {
     const { mode, index } = target();
     message = "";
     for (const file of Array.from(fileList || [])) {
-      const kind = kindOf(file.name);
+      let kind = kindOf(file.name);
+      const soundOnly = asAudio && kind === "video";       // a video dropped in the audio section: only its sound
+      if (soundOnly) kind = "audio";
       if (!kind || (onlyKind && kind !== onlyKind)) { message = `${file.name}: not a ${onlyKind || "picture, video or audio"} file.`; continue; }
       const have = setFor(mode, index).filter((i) => i.kind === kind).length;
       const limit = LIMITS[kind] - (kind === "audio" && splitterLinked() ? 1 : 0) - (kind === "video" && vLinked() ? 1 : 0);
@@ -392,7 +422,8 @@ function mount(node) {
       try {
         const path = await upload(file);
         await check([path]);
-        ownSet(mode, index).push({ kind, file: path, name: file.name, from: index, has_audio: kind === "video" ? !!info[path]?.has_audio : undefined });
+        if (soundOnly && info[path]?.has_audio === false) { message = `${file.name} has no sound, so it can't be used as audio.`; continue; }
+        ownSet(mode, index).push({ kind, file: path, name: file.name, from: index, has_audio: soundOnly ? true : kind === "video" ? !!info[path]?.has_audio : undefined });
       } catch (e) { message = `${file.name}: ${e.message}`; }
     }
     writeState();
@@ -408,7 +439,7 @@ function mount(node) {
         const path = await upload(file);
         await check([path]);
         const it = { kind, file: path, name: file.name, from: 0, has_audio: kind === "video" ? !!info[path]?.has_audio : undefined };
-        if (!M.lib.some((x) => idOf(x) === idOf(it))) M.lib.push(it);
+        if (!M.lib.some((x) => x.file === it.file)) M.lib.push(it);
         got.push(it);
       } catch (e) { notes.push(`${file.name}: ${e.message}`); }
     }
@@ -529,14 +560,16 @@ function mount(node) {
   }
   // What is under the mouse: a bucket, a slot with a file of this kind, or (for a file from the list) an empty slot.
   // Letting go near a slot counts as on it. `at` is the slot it came from, null for a file from the list.
-  function dropAt(x, y, kind, at) {
+  function dropAt(x, y, item, at) {
+    const kind = item.kind, kinds = kindsOf(item);
     const inside = (r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
     for (const b of inner.querySelectorAll("[data-bucket]")) if (inside(b.getBoundingClientRect())) return b;
     if (at != null) { const own = inner.querySelector(`[data-spot="${kind}|${at}"]`); if (own && inside(own.getBoundingClientRect())) return null; }
     let best = null, near = 26;
-    for (const b of inner.querySelectorAll(at == null ? "[data-spot],[data-free]" : "[data-spot]")) {
+    for (const b of inner.querySelectorAll("[data-spot],[data-free]")) {
       const [k, n] = (b.dataset.spot ?? b.dataset.free).split("|");
-      if (k !== kind || (b.dataset.spot && at != null && +n === at)) continue;
+      if (!kinds.includes(k)) continue;
+      if (at != null && k === kind && (b.dataset.free || +n === at)) continue;
       const r = b.getBoundingClientRect();
       const d = Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
       if (d < near) { near = d; best = b; }
@@ -544,10 +577,13 @@ function mount(node) {
     return best;
   }
   const shownAt = (kind, at) => { const t = target(); return setFor(t.mode, t.index).filter((x) => x.kind === kind)[at]; };
-  function says(to, at, shift) {               // the label on the file being dragged: what letting go here does
+  const kindIn = (b) => (b.dataset.spot ?? b.dataset.free).split("|")[0];
+  function says(to, at, shift, kind) {         // the label on the file being dragged: what letting go here does
     const f = follow(), w = word(f.mode);
     if (!to) return "";
     if (to.dataset.bucket) return +to.dataset.bucket === 1 ? `add to all ${w}s` : `add to ${w} ${to.dataset.bucket} onward`;
+    const k = kindIn(to);
+    if (k !== kind) return k === "audio" ? `use only its sound in ${w} ${f.view}` : `use as a video in ${w} ${f.view}`;
     if (to.dataset.free) return `add to ${w} ${f.view}`;
     return at != null ? "swap" : shift ? `replace in every ${w}` : `replace in ${w} ${f.view}`;
   }
@@ -563,7 +599,7 @@ function mount(node) {
       const x0 = e.clientX, y0 = e.clientY;
       let ghost = null, cap = null, over = null;
       const mark = (b) => { if (b === over) return; over?.classList.remove("over"); over = b; over?.classList.add("over"); };
-      const show = (shift) => { if (cap) { cap.textContent = says(over, at, shift); cap.style.display = cap.textContent ? "" : "none"; } };
+      const show = (shift) => { if (cap) { cap.textContent = says(over, at, shift, kind); cap.style.display = cap.textContent ? "" : "none"; } };
       const key = (ev) => { if (ev.key === "Shift") show(ev.type === "keydown"); };
       const move = (ev) => {
         if (!ghost) {
@@ -586,7 +622,7 @@ function mount(node) {
           window.addEventListener("keydown", key, true); window.addEventListener("keyup", key, true);
         }
         ghost.style.left = `${ev.clientX - ghost._dx}px`; ghost.style.top = `${ev.clientY - ghost._dy}px`;
-        mark(dropAt(ev.clientX, ev.clientY, kind, at));
+        mark(dropAt(ev.clientX, ev.clientY, item, at));
         show(ev.shiftKey);
       };
       const end = (ev) => {
@@ -596,17 +632,21 @@ function mount(node) {
         window.removeEventListener("keydown", key, true); window.removeEventListener("keyup", key, true);
         if (!ghost) return;
         ghost.remove(); box.classList.remove("lift"); root.classList.remove("dragging");
-        const to = ev.type === "pointerup" ? dropAt(ev.clientX, ev.clientY, kind, at) : null;
+        const to = ev.type === "pointerup" ? dropAt(ev.clientX, ev.clientY, item, at) : null;
         mark(null);
         dragging = null;
         if (!to) { render(); return; }
         if (to.dataset.bucket) send(item, +to.dataset.bucket);
-        else if (to.dataset.free) addHere(item);
         else {
-          const n = +to.dataset.spot.split("|")[1];
-          if (at != null) swapItems(kind, at, n);
-          else if (ev.shiftKey) replaceAll(shownAt(kind, n), item);
-          else replaceHere(n, item);
+          const k = kindIn(to), it = asKind(item, k), n = to.dataset.spot ? +to.dataset.spot.split("|")[1] : null;
+          if (at != null && k === kind) swapItems(kind, at, n);
+          else {
+            const old = n != null && ev.shiftKey && at == null ? shownAt(k, n) : null;
+            if (at != null) removeItem(item);              // from a slot to the other section: it moves
+            if (n == null) addHere(it);
+            else if (old) replaceAll(old, it);
+            else replaceHere(n, it);
+          }
         }
         if (sig !== signature()) render();
       };
@@ -627,7 +667,7 @@ function mount(node) {
     const input = document.createElement("input");
     input.type = "file";
     input.multiple = true;
-    input.accept = (kind ? EXT[kind] : [...EXT.picture, ...EXT.video, ...EXT.audio]).map((e) => `.${e}`).join(",");
+    input.accept = (kind === "audio" ? [...EXT.audio, ...EXT.video] : kind ? EXT[kind] : [...EXT.picture, ...EXT.video, ...EXT.audio]).map((e) => `.${e}`).join(",");
     input.addEventListener("change", () => addFiles(input.files, kind));
     input.click();
   }
@@ -640,7 +680,7 @@ function mount(node) {
   root.addEventListener("dragover", (e) => { e.preventDefault(); e.stopPropagation(); });
   root.addEventListener("drop", (e) => {
     e.preventDefault(); e.stopPropagation();
-    if (e.dataTransfer?.files?.length) addFiles(e.dataTransfer.files);
+    if (e.dataTransfer?.files?.length) addFiles(e.dataTransfer.files, null, !!e.target.closest?.(".gml-audio"));
   });
 
   function badge(item, f) {
@@ -731,9 +771,10 @@ function mount(node) {
         w.append(mu);
         return w;
       }
-      if (extra) { w.append(el("span", "nm", `Audio ${extra.ordinal} · this clip's audio`), el("span", "gml-src carry", `from ${splitterTitle()}`)); return w; }
+      if (extra) { w.append(soundThumb(), el("span", "nm", `Audio ${extra.ordinal} · this clip's audio`), el("span", "gml-src carry", `from ${splitterTitle()}`)); return w; }
       const missing = info[it.file]?.exists === false;
       if (missing) w.classList.add("missing");
+      if (!missing && kind === "audio") w.append(soundThumb(isVideoFile(it) ? it.file : null));
       if (!missing && kind === "video") {
         const pic = thumbImg(it.file);
         pic.onerror = () => { const v = el("video"); v.src = viewUrl(it.file); v.muted = true; v.preload = "metadata"; pic.replaceWith(v); };
@@ -742,7 +783,7 @@ function mount(node) {
       const t = tagOf(it, kind);
       const label = kind === "video"
         ? `Video ${t?.ordinal ?? index}${it.has_audio ? (it.muted ? " · muted" : " + its sound") : ""} · ${it.name}`
-        : `Audio ${t?.ordinal ?? index} · ${it.name}`;
+        : `Audio ${t?.ordinal ?? index} · ${it.name}${isVideoFile(it) ? " · sound only" : ""}`;
       const nm = el("span", "nm", label); nm.title = it.name;
       w.append(nm);
       const cut = trimLabel(it);
@@ -775,11 +816,13 @@ function mount(node) {
     const auds = items.filter((i) => i.kind === "audio");
     const split = splitterLinked();
     const al = el("div", "gml-lab"); al.append(el("span", "", "AUDIO"), el("span", "", `${auds.length + (split ? 1 : 0)}/${LIMITS.audio}`));
-    right.append(al);
+    const audioSec = el("div", "gml-audio");       // a video dropped anywhere in here is used as audio
+    audioSec.append(al);
+    right.append(audioSec);
     let n = 0;
-    if (split) { right.append(wide("audio", null, ++n, tags.find((t) => t.splitter))); }
+    if (split) { audioSec.append(wide("audio", null, ++n, tags.find((t) => t.splitter))); }
     const audRows = Math.min(LIMITS.audio - (split ? 1 : 0), Math.max(split ? 1 : 2, auds.length + 1));
-    for (let i = 0; i < audRows; i++) right.append(wide("audio", auds[i], ++n));
+    for (let i = 0; i < audRows; i++) audioSec.append(wide("audio", auds[i], ++n));
     cols.append(left, right);
     inner.append(cols);
 
@@ -812,7 +855,7 @@ function mount(node) {
 
     // every file used so far: click one to add it to the clip or window being viewed; the ones it has are greyed out
     {
-      const where = `${word(f.mode)} ${f.view}`, have = new Set(items.map(idOf));
+      const where = `${word(f.mode)} ${f.view}`, have = new Set(items.map((x) => x.file));
       const box = el("div", "gml-box");
       box.append(el("div", "t", M.lib.length ? `MEDIA · click one to add it to ${where} · drop files here to keep them for later` : "MEDIA"));
       const files = (e) => !dragging && Array.from(e.dataTransfer?.types ?? []).includes("Files");
@@ -827,9 +870,16 @@ function mount(node) {
       const strip = el("div", "gml-strip");
       if (!M.lib.length) strip.append(el("div", "gml-dim gml-drop", "Drop files here to keep them for later. Media you use in a clip shows up here too."));
       for (const it of M.lib) {
-        const th = el("div", "gml-th"), used = have.has(idOf(it)), missing = info[it.file]?.exists === false;
+        const th = el("div", "gml-th"), used = have.has(it.file), missing = info[it.file]?.exists === false;
         if (it.kind === "picture" && !missing) th.append(thumbImg(it.file, used));     // already used: a grey one
-        else th.append(el("span", "k", `${it.kind === "video" ? "🎬" : it.kind === "audio" ? "🎵" : "🖼"} ${it.name || it.file}`));
+        else {
+          const text = () => el("span", "k", `${it.kind === "video" ? "🎬" : it.kind === "audio" ? "🎵" : "🖼"} ${it.name || it.file}`);
+          if (isVideoFile(it) && !missing) {              // its first frame, marked as a video or as sound only
+            const pic = thumbImg(it.file, used), mark = el("span", "", it.kind === "audio" ? "🎵" : "🎬");
+            pic.onerror = () => { mark.remove(); pic.replaceWith(text()); };
+            th.append(pic, mark);
+          } else th.append(text());
+        }
         if (used) {
           th.classList.add("used");
           th.append(el("span", "ck", "✓"));
@@ -855,7 +905,7 @@ function mount(node) {
     if (message) inner.append(el("div", "gml-msg", message));
     const w = word(f.mode), help = el("div", "gml-help");
     for (const [k, t] of [["Drag slot → slot", "swap"], ["Drag list → slot", `replace in this ${w}`], ["Shift + drag list → slot", `replace in every ${w}`],
-      ["Drag → All / From box", `add to many ${w}s`], ["✕", `remove from this ${w}`], ["Shift + ✕", `remove from every ${w}`]]) {
+      ["Drag → All / From box", `add to many ${w}s`], ["Video → audio slot", "use only its sound"], ["✕", `remove from this ${w}`], ["Shift + ✕", `remove from every ${w}`]]) {
       const c = el("span"); c.append(el("b", "", k), ` ${t}`); help.append(c);
     }
     inner.append(help);
