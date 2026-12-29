@@ -1,5 +1,7 @@
 # Geiru Cutting Room
 
+> **This is a fork of [roycho87/geiru_cutting_room](https://github.com/roycho87/geiru_cutting_room).** The nodes are roycho87's work and are unchanged. The fork adds one workflow: [**New Scene v2**](#new-scene-workflow-added-in-this-fork). For the nodes themselves, updates and support, go to the original.
+
 ComfyUI nodes for making long MiniMax H3 videos, shot by shot or window by window.
 
 | Node | What it does |
@@ -358,6 +360,48 @@ Start with one of these. The notes inside each one explain how to set it up and 
 - [`Geiru_Cutting_Room_ExampleWorkflow.json`](example_workflows/Geiru_Cutting_Room_ExampleWorkflow.json) makes a long video one clip at a time, and each clip picks up where the last one ended. Start from a prompt and references, follow your own audio, or change part of a video. The Clip Combiner joins the clips at the end.
 - [`Geiru_Cutting_Room_Upscale.json`](example_workflows/Geiru_Cutting_Room_Upscale.json) is the same workflow with an upscale at the end: each clip is upscaled 1.5x in the same run, right after it's made. See [Upscaling](#upscaling).
 - [`Geiru_Hybrid_Windows_ExampleWorkflow.json`](example_workflows/Geiru_Hybrid_Windows_ExampleWorkflow.json) makes one long video in overlapping windows. You approve each window before the next one is made, then the joins are blended.
+
+## New Scene workflow (added in this fork)
+[`Geiru_Cutting_Room_New_Scene_v2.json`](example_workflows/Geiru_Cutting_Room_New_Scene_v2.json) is built on `Geiru_Cutting_Room_ExampleWorkflow.json`. It takes the movement from a video, replaces the person with your character (Picture 1), and puts them in a new place (Picture 2).
+
+**What it adds**
+- **A new scene from a picture.** The scene picture goes behind the character, so the original room is gone.
+- **Movement from a pose skeleton**, so you don't have to describe the moves in the prompt.
+- **A finishing run.** It loads the clips you already made and upscales them, refines the face, or both. Nothing is made again.
+- **A Control Panel** to pick the run (make or finish) and switch the scene, upscale and face refine on or off.
+- **A live preview**, and a smaller movement video for H3 to watch, which saves GPU memory.
+- **A prompt template** that says where the light falls, so the character fits the room's lighting.
+
+**How to use it**
+1. Load your video in the Video Splitter and mask the person.
+2. Pick your character and scene in Geiru Media Loader (Pictures 1 and 2). Pick them again in **SCENE PICTURE** and **CHARACTER PICTURE**.
+3. Fill in the [brackets] in Geiru Prompt.
+4. **RUN 1** makes the clips. Use the buttons on Geiru Chain.
+5. **RUN 2** finishes them. Set **CLIP NUMBER** to 1, set the number next to ComfyUI's Run button to how many clips you have, and press Run once. Always go in order from clip 1.
+6. Join the clips in Geiru Clip Combiner.
+
+The notes inside the workflow explain the rest.
+
+**Node packs it needs**, besides this one: [Geiru Context Suite](https://github.com/roycho87/geiru_context_suite) (1.1.54 or newer), [KJNodes](https://github.com/kijai/ComfyUI-KJNodes), [VideoHelperSuite](https://github.com/Kosinkadink/ComfyUI-VideoHelperSuite), [rgthree](https://github.com/rgthree/rgthree-comfy), [H3 FaceRefine](https://github.com/Carasibana/ComfyUI-H3-FaceRefine), [Mickmumpitz Nodes](https://github.com/mickmumpitz/ComfyUI-Mickmumpitz-Nodes), [H3 ExactMasterMemory](https://github.com/Juiceman8686/comfyui-workflows/tree/main/custom_nodes/ComfyUI-H3-ExactMasterMemory) and [Pixaroma](https://github.com/pixaroma/ComfyUI-Pixaroma).
+
+**Models it needs**
+
+| Model | Folder in `models` | From |
+|---|---|---|
+| `minimax_h3_ref2va_pruned_int8_convrot` | `diffusion_models` | [Comfy-Org/MiniMax-H3](https://huggingface.co/Comfy-Org/MiniMax-H3) |
+| `qwen3vl_32b_minimax_h3_int8_convrot` | `text_encoders` | [Comfy-Org/MiniMax-H3](https://huggingface.co/Comfy-Org/MiniMax-H3) |
+| `minimax_h3_video_vae_int8_convrot`, `minimax_h3_audio_vae_fp32` | `vae` | [Comfy-Org/MiniMax-H3](https://huggingface.co/Comfy-Org/MiniMax-H3) |
+| `minimax_h3_fun_controlnet_union_2.0_pruned_int8_convrot` | `model_patches` | [Comfy-Org/MiniMax-H3](https://huggingface.co/Comfy-Org/MiniMax-H3) |
+| `minimax_h3_ref2v_turbo_8step_v1.0_768p_comfyui_bf16` | `loras` | [RunningHubAI](https://huggingface.co/RunningHubAI/rh-minimax-h3-ref2v-turbo-8step-v1.0-768p-comfyui-bf16-lora) |
+| `sdpose_wholebody_fp16` | `checkpoints` | [Comfy-Org/SDPose](https://huggingface.co/Comfy-Org/SDPose) |
+| `rt_detr_v4-x-hgnet_fp16` | `diffusion_models` | [Comfy-Org/SDPose](https://huggingface.co/Comfy-Org/SDPose) |
+| `minimax_h3_latent_upscaler_3d_conv_v1_fp16` | `latent_upscale_models` | [LBH-123-AI](https://huggingface.co/LBH-123-AI/Minimax_h3_latent_Upscaler) |
+| `face_yolov8m.pt` | `ultralytics/bbox` | [Bingsu/adetailer](https://huggingface.co/Bingsu/adetailer) |
+| `taeh3_2d_kijai` (live preview) | `vae_approx` | [t8star/Taeh3-Comfy](https://huggingface.co/t8star/Taeh3-Comfy) |
+
+Auto Mask also needs a [SAM 3.1](https://huggingface.co/Comfy-Org/sam3.1) checkpoint in `checkpoints`. If a model shows as missing, pick your own copy in the loader.
+
+**Tested on** an RTX 5090 (32 GB) with 64 GB of RAM: 243-frame clips at 768 x 1344, finished at 960 x 1664. Finishing used up to 29.4 GB of GPU memory. Those tests used a different main model with Turbo already merged in, at 6 steps. This copy is set to the official model plus the Turbo LoRA, and that pair has not been tested, so you may need to change the steps.
 
 ## Upscaling
 The upscaler is in the [Geiru Context Suite](https://github.com/roycho87/geiru_context_suite#geiru-upscale) (1.1.54 or newer): **Geiru Upscale**, **Geiru Decode**, and two optional nodes, **Geiru Upscale LoRA** and **Geiru Protection Override**. The `Geiru_Cutting_Room_Upscale.json` workflow has them wired in.
